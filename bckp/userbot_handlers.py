@@ -5,9 +5,12 @@ from pyrogram.types import Message, InputMediaPhoto, \
 from pyrogram.errors import UserNotParticipant, \
     ChatAdminRequired, PeerIdInvalid
 from pyrogram.enums import ChatType
-from database import get_lists_for_source, \
-    get_destinations_for_list, get_list_filters, \
+from bckp.database import (
+    get_lists_for_source,
+    get_destinations_for_list,
+    get_list_filters,
     get_list_notification_status
+)
 import logging
 
 # Определяем все возможные типы контента для случая, когда фильтры не заданы
@@ -198,4 +201,3 @@ def register_userbot_handlers(userbot: Client,
                         filters.channel | filters.group)))
     logging.info(
         "Юзербот запущен. Отслеживание каналов и групп активно.")
-

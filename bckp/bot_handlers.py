@@ -10,8 +10,8 @@ from pyrogram.raw import functions
 from pyrogram.raw.types import DialogFilter
 from functools import partial
 from config import OWNER_ID
-from database import *
-from keyboards import *
+from bckp.database import *
+from bckp.keyboards import *
 import logging
 import asyncio
 

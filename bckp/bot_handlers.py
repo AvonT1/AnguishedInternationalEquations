@@ -361,7 +361,13 @@ async def callback_query_handler(client: Client,
                                             target,
                                             int(page))
     elif action == "delete_source_view":
-        _, list_id, source_id, page = map(int, parts[1:])
+        try:
+            list_id = int(parts[1])
+            source_id = int(parts[2])
+            page = int(parts[3]) if len(parts) > 3 else 0
+        except (IndexError, ValueError):
+            logging.error(f"Could not parse delete_source_view callback: {data}")
+            return
         remove_source_from_list(list_id, source_id)
         await callback_query.answer(
             "Источник удален из списка.", show_alert=True)

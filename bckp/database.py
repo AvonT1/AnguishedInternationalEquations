@@ -435,6 +435,8 @@ def restore_from_database(source_db_path, clear_existing=False):
         logging.error(f"База данных не найдена: {source_db_path}")
         return False
     
+    source_conn = None
+    target_conn = None
     try:
         # Подключение к исходной базе
         source_conn = sqlite3.connect(source_db_path)
@@ -538,4 +540,17 @@ def get_backup_stats():
         conn.close()
     
     return stats
+
+
+
+def get_lists_not_in_folder(exclude_folder_id):
+    """Получает все списки, которые не находятся в указанной папке"""
+    conn = sqlite3.connect('userbot.db')
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, name, description FROM forwarding_lists WHERE folder_id IS NULL OR folder_id != ? ORDER BY name",
+        (exclude_folder_id,))
+    lists = cursor.fetchall()
+    conn.close()
+    return lists
 

@@ -58,7 +58,7 @@ async def forward_message_handler(client: Client,
         {t[0]: t for t in relevant_lists}.values())
 
     # УЛУЧШЕННАЯ ЛОГИКА: Более надежный сбор настроек
-    # Формат: {dest_id: {'types': set(), 'notify': False}}
+    # Формат: {dest_id: {'types': set(), 'notify': False, 'lists': []}}
     destinations_with_settings = {}
     for list_id, list_name in relevant_lists:
         active_filters = get_list_filters(list_id)
@@ -79,10 +79,11 @@ async def forward_message_handler(client: Client,
         for dest_id in destinations:
             if dest_id not in destinations_with_settings:
                 destinations_with_settings[dest_id] = {
-                    'types': set(), 'notify': False}
+                    'types': set(), 'notify': False, 'lists': []}
 
             destinations_with_settings[dest_id][
                 'types'].update(allowed_types)
+            destinations_with_settings[dest_id]['lists'].append(list_name)
 
             if notifications_on_for_this_list:
                 destinations_with_settings[dest_id][
@@ -92,12 +93,16 @@ async def forward_message_handler(client: Client,
     source_chat = message.sender_chat or message.forward_from_chat or message.chat
     source_name = source_chat.title or "Без имени"
     message_link = message.link or f"https://t.me/c/{str(source_chat.id).replace('-100', '')}/{message.id}"
-    footer = f"\n\n[Источник]({message_link}): {source_name}"
 
     for dest_id, settings in destinations_with_settings.items():
         allowed_types = settings['types']
         notifications_on = settings['notify']
         disable_notification = not notifications_on
+        list_names = settings['lists']
+
+        # Формирование персонализированного футера для каждого получателя
+        lists_str = ", ".join(list_names)
+        footer = f"\n\n📋 Список: {lists_str}\n[Источник]({message_link}): {source_name}"
 
         log_dest_prefix = f"{log_prefix} -> ID {dest_id}"
         logging.info(

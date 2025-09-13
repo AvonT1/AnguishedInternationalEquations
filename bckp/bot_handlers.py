@@ -230,6 +230,35 @@ async def callback_query_handler(client: Client,
         folder_id = int(parts[1])
         await show_folder_view(client, message.chat.id,
                                message.id, folder_id)
+    elif action == "add_existing_list_start":
+        folder_id = int(parts[1])
+        from bckp.database import get_lists_not_in_folder
+        available_lists = get_lists_not_in_folder(folder_id)
+        
+        if not available_lists:
+            await callback_query.answer("Нет доступных списков для добавления", show_alert=True)
+            return
+            
+        keyboard = []
+        for list_id, list_name, description in available_lists:
+            display_name = f"📄 {list_name}"
+            if description:
+                display_name += f" ({description[:30]}...)" if len(description) > 30 else f" ({description})"
+            keyboard.append([InlineKeyboardButton(
+                display_name,
+                callback_data=f"move_list_to:{list_id}:{folder_id}"
+            )])
+        
+        keyboard.append([InlineKeyboardButton(
+            "🔙 Назад", 
+            callback_data=f"view_folder:{folder_id}"
+        )])
+        
+        await message.edit_text(
+            f"Выберите список для добавления в папку:",
+            reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+        return
     elif action in ["create_folder_start",
                     "rename_folder_start",
                     "create_list_start",

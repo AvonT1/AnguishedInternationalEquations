@@ -358,3 +358,184 @@ def get_lists_for_source(source_chat_id):
     conn.close()
     return lists
 
+
+
+
+# --- Функции для backup/restore ---
+def create_backup_json(backup_file_path="backup_data.json"):
+    """Создает JSON backup всех данных базы"""
+    import json
+    
+    backup_data = {
+        "folders": [],
+        "lists": [],
+        "sources": [],
+        "destinations": [],
+        "filters": []
+    }
+    
+    conn = sqlite3.connect('userbot.db')
+    cursor = conn.cursor()
+    
+    try:
+        # Экспорт папок
+        cursor.execute("SELECT id, name FROM list_folders ORDER BY id")
+        backup_data["folders"] = [{"id": row[0], "name": row[1]} for row in cursor.fetchall()]
+        
+        # Экспорт списков
+        cursor.execute("SELECT id, name, description, folder_id, notifications_enabled FROM forwarding_lists ORDER BY id")
+        backup_data["lists"] = [
+            {
+                "id": row[0], "name": row[1], "description": row[2], 
+                "folder_id": row[3], "notifications_enabled": row[4]
+            } 
+            for row in cursor.fetchall()
+        ]
+        
+        # Экспорт источников
+        cursor.execute("SELECT list_id, source_chat_id, source_chat_title FROM list_sources ORDER BY list_id")
+        backup_data["sources"] = [
+            {"list_id": row[0], "source_chat_id": row[1], "source_chat_title": row[2]} 
+            for row in cursor.fetchall()
+        ]
+        
+        # Экспорт получателей
+        cursor.execute("SELECT list_id, destination_chat_id FROM list_destinations ORDER BY list_id")
+        backup_data["destinations"] = [
+            {"list_id": row[0], "destination_chat_id": row[1]} 
+            for row in cursor.fetchall()
+        ]
+        
+        # Экспорт фильтров
+        cursor.execute("SELECT list_id, content_type FROM content_filters ORDER BY list_id")
+        backup_data["filters"] = [
+            {"list_id": row[0], "content_type": row[1]} 
+            for row in cursor.fetchall()
+        ]
+        
+        # Запись в файл
+        with open(backup_file_path, 'w', encoding='utf-8') as f:
+            json.dump(backup_data, f, ensure_ascii=False, indent=2)
+        
+        logging.info(f"Backup создан: {backup_file_path}")
+        return True
+        
+    except Exception as e:
+        logging.error(f"Ошибка создания backup: {e}")
+        return False
+    finally:
+        conn.close()
+
+
+def restore_from_database(source_db_path, clear_existing=False):
+    """Восстанавливает данные из другой SQLite базы данных"""
+    import os
+    
+    if not os.path.exists(source_db_path):
+        logging.error(f"База данных не найдена: {source_db_path}")
+        return False
+    
+    try:
+        # Подключение к исходной базе
+        source_conn = sqlite3.connect(source_db_path)
+        source_cursor = source_conn.cursor()
+        
+        # Подключение к целевой базе
+        target_conn = sqlite3.connect('userbot.db')
+        target_cursor = target_conn.cursor()
+        
+        if clear_existing:
+            # Очистка существующих данных
+            target_cursor.execute("DELETE FROM content_filters")
+            target_cursor.execute("DELETE FROM list_destinations")
+            target_cursor.execute("DELETE FROM list_sources")
+            target_cursor.execute("DELETE FROM forwarding_lists")
+            target_cursor.execute("DELETE FROM list_folders")
+            logging.info("Существующие данные очищены")
+        
+        # Копирование папок
+        source_cursor.execute("SELECT id, name FROM list_folders ORDER BY id")
+        folders = source_cursor.fetchall()
+        for folder in folders:
+            target_cursor.execute(
+                "INSERT OR IGNORE INTO list_folders (id, name) VALUES (?, ?)",
+                folder
+            )
+        
+        # Копирование списков
+        source_cursor.execute("SELECT id, name, description, folder_id, notifications_enabled FROM forwarding_lists ORDER BY id")
+        lists = source_cursor.fetchall()
+        for lst in lists:
+            target_cursor.execute(
+                "INSERT OR IGNORE INTO forwarding_lists (id, name, description, folder_id, notifications_enabled) VALUES (?, ?, ?, ?, ?)",
+                lst
+            )
+        
+        # Копирование источников
+        source_cursor.execute("SELECT list_id, source_chat_id, source_chat_title FROM list_sources ORDER BY list_id")
+        sources = source_cursor.fetchall()
+        for source in sources:
+            target_cursor.execute(
+                "INSERT OR IGNORE INTO list_sources (list_id, source_chat_id, source_chat_title) VALUES (?, ?, ?)",
+                source
+            )
+        
+        # Копирование получателей
+        source_cursor.execute("SELECT list_id, destination_chat_id FROM list_destinations ORDER BY list_id")
+        destinations = source_cursor.fetchall()
+        for dest in destinations:
+            target_cursor.execute(
+                "INSERT OR IGNORE INTO list_destinations (list_id, destination_chat_id) VALUES (?, ?)",
+                dest
+            )
+        
+        # Копирование фильтров
+        source_cursor.execute("SELECT list_id, content_type FROM content_filters ORDER BY list_id")
+        filters = source_cursor.fetchall()
+        for filter_item in filters:
+            target_cursor.execute(
+                "INSERT OR IGNORE INTO content_filters (list_id, content_type) VALUES (?, ?)",
+                filter_item
+            )
+        
+        target_conn.commit()
+        logging.info(f"Данные восстановлены из базы: {source_db_path}")
+        return True
+        
+    except Exception as e:
+        logging.error(f"Ошибка восстановления из базы данных: {e}")
+        return False
+    finally:
+        source_conn.close()
+        target_conn.close()
+
+
+def get_backup_stats():
+    """Возвращает статистику данных в базе для отображения в backup"""
+    conn = sqlite3.connect('userbot.db')
+    cursor = conn.cursor()
+    
+    stats = {}
+    try:
+        cursor.execute("SELECT COUNT(*) FROM list_folders")
+        stats["folders"] = cursor.fetchone()[0]
+        
+        cursor.execute("SELECT COUNT(*) FROM forwarding_lists")
+        stats["lists"] = cursor.fetchone()[0]
+        
+        cursor.execute("SELECT COUNT(*) FROM list_sources")
+        stats["sources"] = cursor.fetchone()[0]
+        
+        cursor.execute("SELECT COUNT(*) FROM list_destinations")
+        stats["destinations"] = cursor.fetchone()[0]
+        
+        cursor.execute("SELECT COUNT(*) FROM content_filters")
+        stats["filters"] = cursor.fetchone()[0]
+        
+    except Exception as e:
+        logging.error(f"Ошибка получения статистики backup: {e}")
+    finally:
+        conn.close()
+    
+    return stats
+
